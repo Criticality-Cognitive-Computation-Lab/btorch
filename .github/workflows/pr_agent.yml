@@ -24,7 +24,7 @@ jobs:
     steps:
       - name: PR Agent action step
         id: pragent
-        uses: qodo-ai/pr-agent@8e5a9295973b24af4b70cafd0b660a230811ef9e
+        uses: qodo-ai/pr-agent@efdde4afe14aa401a3889012c7f3e9ef3081a430
         env:
             GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
             # Set the model to Gemini
