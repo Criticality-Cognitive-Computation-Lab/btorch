@@ -1,6 +1,6 @@
 import weakref
 from abc import abstractmethod
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from contextlib import ExitStack, contextmanager, nullcontext
 from contextvars import ContextVar
 from functools import partial
@@ -2108,9 +2108,7 @@ class FusedConductanceRecurrentNN(ConductanceRecurrentNN):
         if not isinstance(connection, SparseConnection):
             raise TypeError("Fused conductance inference requires SparseConnection")
         if connection.plasticity is not None or connection.transmission is not None:
-            raise NotImplementedError(
-                "Fused inference requires fixed weights without STP"
-            )
+            self._validate_fused_learning(connection)
         if (
             connection.bias is not None
             or connection.batch_shape
@@ -2137,6 +2135,9 @@ class FusedConductanceRecurrentNN(ConductanceRecurrentNN):
         super().__init__(neuron, synapse, cudagraph=False, **kwargs)
         self.fused_cudagraph = bool(cudagraph)
         self._fused_chunks = {}
+
+    def _validate_fused_learning(self, connection):
+        raise NotImplementedError("Fused inference requires fixed weights without STP")
 
     @classmethod
     def from_reference(cls, reference, *, cudagraph=True):
@@ -2210,3 +2211,64 @@ class FusedConductanceRecurrentNN(ConductanceRecurrentNN):
         if args or kwargs:
             raise NotImplementedError("Use run_chunk for fused recording options")
         return self.run_chunk(x_seq)["spikes"], {}
+
+
+class PlasticFusedConductanceRecurrentNN(FusedConductanceRecurrentNN):
+    """Run online plasticity in fused FP32 conductance chunks
+
+    The synaptic rule supplies a fused plasticity plugin when the first CUDA
+    chunk is prepared. Propagation uses the weights at the start of each
+    step. The learned weights and traces remain in the connection and rule
+    buffers, so successive chunks and checkpoints see the same state.
+
+    Args:
+        neuron: Hard-reset Izhikevich neuron with one network batch.
+        synapse: Undelayed HeterConductancePSC with a SparseConnection.
+        cudagraph: Capture fixed-length chunks, by default True.
+        **kwargs: Options inherited from :class:`FusedConductanceRecurrentNN`.
+    """
+
+    def _validate_fused_learning(self, connection):
+        from .kernels.fused_plasticity import _plugin_factory
+
+        if connection.transmission is not None:
+            raise NotImplementedError("Fused conductance requires edges without STP")
+        _plugin_factory(connection.plasticity)
+
+    def run_chunk(
+        self,
+        inputs: Tensor,
+        *,
+        hold_steps: int = 1,
+        probe_ids=None,
+        group_index=None,
+        current_stride: int = 0,
+        cudagraph: bool | None = None,
+        check: bool = True,
+        plasticity_signals: Mapping[str, Tensor] | None = None,
+    ) -> dict:
+        """Advance and record a chunk with optional external learning signals
+
+        Recording options and borrowed outputs follow
+        :meth:`FusedConductanceRecurrentNN.run_chunk`. Pass signals by their
+        declared names. Each signal accepts a constant of its declared shape.
+        Time-first signals also accept one value per input frame, held for
+        ``hold_steps``, or one value per fine step.
+        """
+        options = dict(
+            hold_steps=hold_steps,
+            probe_ids=probe_ids,
+            group_index=group_index,
+            current_stride=current_stride,
+            cudagraph=cudagraph,
+            check=check,
+        )
+        if self.synapse.linear.plasticity is None:
+            if plasticity_signals:
+                raise ValueError("plasticity_signals require an active plasticity rule")
+            return super().run_chunk(inputs, **options)
+
+        from .kernels.fused_plasticity import run_chunk
+
+        options["cudagraph"] = self.fused_cudagraph if cudagraph is None else cudagraph
+        return run_chunk(self, inputs, plasticity_signals=plasticity_signals, **options)
