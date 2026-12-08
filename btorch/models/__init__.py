@@ -35,11 +35,13 @@ from .neurons import (
     two_compartment,
 )
 from .neurons.dlif import DBNN, DLIF, DendriticLIF
+from .rnn import PlasticFusedConductanceRecurrentNN
 
 
 __all__ = [
     "BPTT",
     "KernelOptions",
+    "PlasticFusedConductanceRecurrentNN",
     "base",
     "bilinear",
     "connection",

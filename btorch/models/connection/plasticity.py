@@ -4,13 +4,18 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 
 import torch
 from torch import Tensor
 
 from ...sparse import EdgeMap
 from ..base import MemoryModule
+
+
+if TYPE_CHECKING:
+    from ..kernels.fused_plasticity import FusedPlasticityPlugin
+    from .sparse import SparseConnection
 
 
 PlasticityDomain = Literal["edge", "segment", "post", "scalar"]
@@ -580,6 +585,50 @@ class PairSTDP(_PairTraces):
         return (
             self.a_plus * events.post_spike * pre - self.a_minus * events.arrival * post
         )
+
+    def fused_plasticity_plugin(
+        self, connection: SparseConnection, dt: float
+    ) -> FusedPlasticityPlugin:
+        """Bind the fused additive pair rule for shared neuron traces."""
+        from ..kernels.fused_plasticity import _PairSTDPPlugin
+
+        if type(self) is not PairSTDP:
+            raise NotImplementedError("The subclass must provide its own fused rule")
+        return _PairSTDPPlugin(self)
+
+
+class SymmetricSTDP(PairSTDP):
+    r"""Apply symmetric additive STDP with an explicit coincident term
+
+    Both event directions use ``a_plus``. With decayed strict-past traces
+    :math:`x^-` and :math:`y^-`, each arrival :math:`a` and post spike :math:`z`
+    contribute a combined increment before clipping:
+
+    .. math::
+        \Delta w = A_+ (z x^- + a y^- + a z)
+
+    Constructor arguments, trace ownership and state persistence follow
+    :class:`PairSTDP`.
+    """
+
+    def _weight_delta(
+        self, weight: Tensor, events: PlasticityEvents, pre: Tensor, post: Tensor
+    ) -> Tensor:
+        return self.a_plus * (
+            events.post_spike * pre
+            + events.arrival * post
+            + events.arrival * events.post_spike
+        )
+
+    def fused_plasticity_plugin(
+        self, connection: SparseConnection, dt: float
+    ) -> FusedPlasticityPlugin:
+        """Bind the fused symmetric pair rule for shared neuron traces."""
+        from ..kernels.fused_plasticity import _PairSTDPPlugin
+
+        if type(self) is not SymmetricSTDP:
+            raise NotImplementedError("The subclass must provide its own fused rule")
+        return _PairSTDPPlugin(self, symmetric=True)
 
 
 @dataclass(frozen=True)
