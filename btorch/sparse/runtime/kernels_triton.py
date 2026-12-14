@@ -53,6 +53,7 @@ from __future__ import annotations
 import torch
 from torch import Tensor
 
+from ...utils.triton import jit_with_alignment_policy
 from . import csr_execution, csr_layout
 from .backend import BackendRegistry, KernelCache, registry as _default_registry
 
@@ -109,9 +110,7 @@ if triton is not None:
         "list_counts_ptr",
     ]
 
-    @triton.jit(
-        do_not_specialize=_MATVEC_ARGS, do_not_specialize_on_alignment=_MATVEC_ARGS
-    )
+    @jit_with_alignment_policy(triton, do_not_specialize=_MATVEC_ARGS)
     def _csr_matvec_kernel(
         ptr_ptr,
         target_ptr,
@@ -344,10 +343,7 @@ if triton is not None:
 
     _LISTED_OUTPUT_ARGS = ["partial", "mask", "output", "row_start"]
 
-    @triton.jit(
-        do_not_specialize=_LISTED_OUTPUT_ARGS,
-        do_not_specialize_on_alignment=_LISTED_OUTPUT_ARGS,
-    )
+    @jit_with_alignment_policy(triton, do_not_specialize=_LISTED_OUTPUT_ARGS)
     def _listed_matvec_output_kernel(
         partial,
         mask,
@@ -381,9 +377,7 @@ if triton is not None:
         "n_tmp",
     ]
 
-    @triton.jit(
-        do_not_specialize=_COMBINE_ARGS, do_not_specialize_on_alignment=_COMBINE_ARGS
-    )
+    @jit_with_alignment_policy(triton, do_not_specialize=_COMBINE_ARGS)
     def _hub_combine_kernel(
         hub_row_ptr,
         hub_ptr,
@@ -426,7 +420,7 @@ if triton is not None:
         "x_stride",
     ]
 
-    @triton.jit(do_not_specialize=_EDGE_ARGS, do_not_specialize_on_alignment=_EDGE_ARGS)
+    @jit_with_alignment_policy(triton, do_not_specialize=_EDGE_ARGS)
     def _edge_grad_kernel(
         row_ptr,
         col_ptr,

@@ -20,6 +20,7 @@ import importlib.util
 
 import torch
 
+from ...utils.triton import jit_with_alignment_policy
 from . import csr_execution, kernels_triton
 
 
@@ -45,10 +46,7 @@ if _TRITON_AVAILABLE:
         "counts_ptr",
     ]
 
-    @triton.jit(
-        do_not_specialize=_PACK_TASKS_ARGS,
-        do_not_specialize_on_alignment=_PACK_TASKS_ARGS,
-    )
+    @jit_with_alignment_policy(triton, do_not_specialize=_PACK_TASKS_ARGS)
     def _pack_tasks_kernel(
         x_ptr,
         task_sources_ptr,
@@ -99,10 +97,7 @@ if _TRITON_AVAILABLE:
         "output_ptr",
     ]
 
-    @triton.jit(
-        do_not_specialize=_DIRECT_TASKS_ARGS,
-        do_not_specialize_on_alignment=_DIRECT_TASKS_ARGS,
-    )
+    @jit_with_alignment_policy(triton, do_not_specialize=_DIRECT_TASKS_ARGS)
     def _direct_tasks_kernel(
         x_ptr,
         weight_ptr,
@@ -155,10 +150,7 @@ if _TRITON_AVAILABLE:
         "output_ptr",
     ]
 
-    @triton.jit(
-        do_not_specialize=_HASH_TASKS_ARGS,
-        do_not_specialize_on_alignment=_HASH_TASKS_ARGS,
-    )
+    @jit_with_alignment_policy(triton, do_not_specialize=_HASH_TASKS_ARGS)
     def _hash_tasks_kernel(
         x_ptr,
         weight_ptr,

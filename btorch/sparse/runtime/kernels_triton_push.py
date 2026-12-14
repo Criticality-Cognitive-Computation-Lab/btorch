@@ -32,6 +32,7 @@ import importlib.util
 import torch
 from torch import Tensor
 
+from ...utils.triton import jit_with_alignment_policy
 from . import (
     csr_execution,
     kernels_torch,
@@ -101,9 +102,7 @@ def _build_kernels():
     import triton
     import triton.language as tl
 
-    @triton.jit(
-        do_not_specialize=_PACKED_ARGS, do_not_specialize_on_alignment=_PACKED_ARGS
-    )
+    @jit_with_alignment_policy(triton, do_not_specialize=_PACKED_ARGS)
     def push_packed(
         crow,  # int32 [N + 1] source-major pointers
         col,  # int32 [E] destination of each source-major entry
@@ -188,9 +187,7 @@ def _build_kernels():
                 out + sample * n_out + dst, kernels_triton._multiply(w, amp), mask=live
             )
 
-    @triton.jit(
-        do_not_specialize=_DENSE_ARGS, do_not_specialize_on_alignment=_DENSE_ARGS
-    )
+    @jit_with_alignment_policy(triton, do_not_specialize=_DENSE_ARGS)
     def push_dense(
         crow,
         col,

@@ -1,6 +1,16 @@
 """Prepare Triton executables for invocation-owned, stable argument layouts."""
 
+from inspect import signature
+
 from .kernel import PreparedLaunch
+
+
+def jit_with_alignment_policy(triton, *, do_not_specialize):
+    """Apply the alignment specialization policy where Triton supports it."""
+    options = {"do_not_specialize": do_not_specialize}
+    if "do_not_specialize_on_alignment" in signature(triton.jit).parameters:
+        options["do_not_specialize_on_alignment"] = do_not_specialize
+    return triton.jit(**options)
 
 
 def prepare_launch(
