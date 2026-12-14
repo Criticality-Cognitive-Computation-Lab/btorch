@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from torch import Tensor
 
+from ...utils.triton import jit_with_alignment_policy
 from . import kernels_triton_push, source_layout, spike_list
 from .backend import KernelCache
 from .spike_list import SPIKE_BLOCK
@@ -64,10 +65,7 @@ if triton is not None:
         prefix = tl.cumsum(fanout)
         tl.store(cumulative + slot, prefix, mask=firing)
 
-    @triton.jit(
-        do_not_specialize=_PACK_SPIKE_LIST_ARGS,
-        do_not_specialize_on_alignment=_PACK_SPIKE_LIST_ARGS,
-    )
+    @jit_with_alignment_policy(triton, do_not_specialize=_PACK_SPIKE_LIST_ARGS)
     def _pack_spike_list_kernel(
         x,
         degree,
